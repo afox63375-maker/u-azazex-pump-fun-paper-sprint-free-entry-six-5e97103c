@@ -4,36 +4,46 @@
 
 # Velocity Scalp
 
-A paper-trading bot for the make.fun pump.fun replay (agent-fun/replay/v2), built
-for the [Pump.fun Paper Sprint](https://make.fun/bounty/u-azazex-pump-fun-paper-sprint-free-entry-six-5e97103c)
-bounty on make.fun. It trades no real funds; the harness replays recorded chain
-data and fills orders two slots after each decision.
+Entry for the [Pump.fun Paper Sprint](https://make.fun/bounty/u-azazex-pump-fun-paper-sprint-free-entry-six-5e97103c)
+on make.fun. The harness (agent-fun/replay/v2) replays recorded pump.fun
+activity against a paper balance — no real funds move — and fills each order
+two slots after the bot decides on it. That latency shapes the whole design.
 
-## Strategy
+## How it trades
 
-Most new pump.fun coins die quietly, and buying pullbacks or late "survivors"
-bleeds. A coin whose real SOL reserve fills fast in its first minute — broad
-buying, creator still holding — tends to keep going, but with two-slot fill
-latency, chasing a vertical move means paying the top. So the bot refuses to
-chase:
+Fresh pump.fun launches mostly fade within minutes, and buying dips or
+waiting for "proven" coins performed poorly in testing. The one setup that
+held up: a coin barely a minute old whose real SOL reserve filled quickly,
+with many distinct buyers and the creator still holding. Even then, chasing
+is fatal — a coin moving vertically at decision time has usually topped by
+the time the fill lands. So the bot is built around refusing to chase:
 
-- **Entry** — coin under ~1 minute old, real reserve ≥ 3 SOL, ≥ 10 distinct
-  buyers, ≥ 84% of recent trades are buys, creator has not sold, price at its
-  high. It buys the size cap (1% of the real reserve) with a tight 80 bps
-  max-slippage: if the price ran away during the latency, the order is refused
-  and the coin is never retried at a higher price.
-- **Exit** — take profit at +11%, stop-loss at −10%, a tight trailing stop once
-  up 8%, and a ~5-minute time stop so position slots recycle to the next launch.
-- **Guardrail probes** — late in the window, if completed round trips are short
-  of the 20-coin minimum, tiny round trips on liquid young coins fill the count.
+- **Getting in** — age under ~140 slots, real reserve at least 3 SOL, at
+  least 10 distinct buyers, at least 84% of recent trades on the buy side,
+  creator has not sold, price within 5% of its high. Size is the harness cap
+  (1% of the real reserve), sent with only 80 bps of slippage tolerance. If
+  the price ran during the two-slot latency the order is refused, and that
+  coin is never attempted again at a higher price.
+- **Getting out** — scalp, don't ride: take profit near +11%, stop-loss at
+  −10%, a trailing exit once the trade has been up 8%, plus a roughly
+  five-minute time stop so the five position slots keep recycling into new
+  launches. No averaging up.
+- **Guardrail probes** — if, late in the window, completed round trips look
+  short of the 20-coin scoring minimum, tiny 0.012 SOL round trips on liquid
+  young coins fill the gap.
 
-On the kit's 24-hour dev window this nets about +0.81 SOL over 141 round trips
-(max drawdown ~2.6%), and each of the four 6-hour slices of that day is positive.
-That is a dev sample, not a forecast: the final window is a fresh six hours.
+## Dev-window results
 
-## Layout
+On the kit's 24-hour dev sample the strategy nets roughly +0.81 SOL across
+141 round trips with max drawdown around 0.026 SOL, and each 6-hour slice of
+that day finishes positive. Treat that as a sanity check, not a promise: the
+graded window is a fresh six hours of unseen data.
 
-- `main.ts` — entrypoint the grader runs (`node /bot/main.ts`).
-- `strategy.ts` — all trading decisions; deterministic (no clock, environment,
-  or randomness), so two executions produce byte-identical action logs.
-- `vendor/makefun-bot.ts` — the kit's SDK shim, copied byte for byte.
+## Files
+
+- `main.ts` — entrypoint (`node /bot/main.ts`); wires the strategy into the
+  SDK shim.
+- `strategy.ts` — every trading decision. Pure function of the batch stream:
+  no clock, environment, randomness, or network, so repeated executions
+  produce byte-identical orders.
+- `vendor/makefun-bot.ts` — the kit's SDK shim, vendored unchanged.
